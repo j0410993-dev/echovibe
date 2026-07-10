@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>EchoVibe | Welcome</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+        body { background: #0f0f12; color: #e4e4e7; display: flex; justify-content: center; align-items: center; height: 100vh; padding: 10px; }
+        
+        /* Shared Container Elements */
+        .card-panel {
+            width: 100%; max-width: 420px; background: #18181b; border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.5); border: 1px solid #27272a; overflow: hidden;
+        }
+
+        /* Auth Screen Styles */
+        .auth-box { padding: 30px 24px; display: flex; flex-direction: column; gap: 20px; }
+        .auth-header { text-align: center; margin-bottom: 10px; }
+        .auth-header h2 { font-size: 1.8rem; color: #a855f7; font-weight: 800; letter-spacing: 0.5px; margin-bottom: 6px;}
+        .auth-header p { font-size: 0.85rem; color: #a1a1aa; }
+        
+        .form-group { display: flex; flex-direction: column; gap: 6px; }
+        .form-group label { font-size: 0.85rem; color: #a1a1aa; font-weight: 500; }
+        
+        input { padding: 14px; background: #0f0f12; border: 1px solid #3f3f46; border-radius: 8px; color: white; outline: none; font-size: 0.95rem; width: 100%; }
+        input:focus { border-color: #a855f7; }
+        
+        .auth-btn { background: #a855f7; color: white; border: none; padding: 14px; border-radius: 8px; cursor: pointer; font-weight: 600; font-size: 1rem; transition: background 0.2s; width: 100%; margin-top: 10px; }
+        .auth-btn:hover { background: #9333ea; }
+        
+        .auth-toggle { text-align: center; font-size: 0.85rem; color: #a1a1aa; margin-top: 5px; }
+        .auth-toggle span { color: #a855f7; cursor: pointer; font-weight: 600; text-decoration: underline; }
+        .error-lbl { color: #f43f5e; font-size: 0.85rem; text-align: center; display: none; font-weight: 500; }
+
+        /* Main App Interface Panel */
+        .chat-container { max-width: 500px; height: 85vh; display: none; flex-direction: column; }
+        .chat-header { background: #202024; padding: 18px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #27272a; }
+        .logo { font-weight: 800; font-size: 1.25rem; color: #a855f7; }
+        .status { font-size: 0.85rem; background: #27272a; padding: 4px 10px; border-radius: 20px; color: #a1a1aa; }
+        .status span { color: #22c55e; font-weight: bold; }
+
+        .chat-messages { flex: 1; padding: 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+        .msg-wrapper { display: flex; flex-direction: column; max-width: 75%; }
+        .msg-wrapper.me { align-self: flex-end; }
+        .msg-wrapper.others { align-self: flex-start; }
+        
+        .username { font-size: 0.75rem; color: #a1a1aa; margin-bottom: 4px; padding-left: 4px; }
+        .me .username { text-align: right; padding-right: 4px; }
+        .message { padding: 10px 16px; border-radius: 12px; font-size: 0.95rem; line-height: 1.4; word-break: break-word; }
+        .me .message { background: #a855f7; color: white; border-bottom-right-radius: 2px; }
+        .others .message { background: #27272a; color: #e4e4e7; border-bottom-left-radius: 2px; }
+
+        .sys-toast { text-align: center; color: #a1a1aa; font-size: 0.8rem; margin: 6px 0; font-style: italic; }
+        .chat-input-area { padding: 16px; background: #202024; display: flex; gap: 10px; border-top: 1px solid #27272a; }
+        .chat-input-area button { width: auto; padding: 0 24px; margin: 0; }
+    </style>
+    <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+
+<!-- SCREEN 1: Dynamic Gatekeeper System -->
+<div class="card-panel" id="authScreen">
+    <div class="auth-box">
+        <div class="auth-header">
+            <h2 id="panelTitle">Welcome to EchoVibe</h2>
+            <p id="panelDesc">Connect instantly with people across the planet.</p>
+        </div>
+        
+        <div class="error-lbl" id="errorDisplay"></div>
+
+        <div class="form-group">
+            <label>Your Name</label>
+            <input type="text" id="authName" placeholder="Enter custom name...">
+        </div>
+        <div class="form-group">
+            <label>Password</label>
+            <input type="password" id="authPass" placeholder="••••••••">
+        </div>
+
+        <button class="auth-btn" id="mainAuthBtn" onclick="handleAuthSubmit()">Log In</button>
+        
+        <p class="auth-toggle" id="togglePrompt">
+            New here? <span onclick="toggleAuthMode(true)">Create Account</span>
+        </p>
+    </div>
+</div>
+
+<!-- SCREEN 2: Live Global Messaging Panel -->
+<div class="card-panel chat-container" id="appScreen">
+    <div class="chat-header">
+        <div class="logo">🌌 EchoVibe</div>
+        <div class="status">Vibers: <span id="counter">1</span>/15</div>
+    </div>
+    <div class="chat-messages" id="chatMessages"></div>
+    <div class="chat-input-area">
+        <input type="text" id="userInput" placeholder="Send a global vibe..." onkeypress="handleChatKeyPress(event)">
+        <button class="auth-btn" onclick="sendMessage()">Send</button>
+    </div>
+</div>
+
+<script>
+    const socket = io();
+    let isRegisterMode = false;
+    let myCurrentIdentity = "";
+
+    // DOM References
+    const authScreen = document.getElementById('authScreen');
+    const appScreen = document.getElementById('appScreen');
+    const panelTitle = document.getElementById('panelTitle');
+    const panelDesc = document.getElementById('panelDesc');
+    const mainAuthBtn = document.getElementById('mainAuthBtn');
+    const togglePrompt = document.getElementById('togglePrompt');
+    const errorDisplay = document.getElementById('errorDisplay');
+    
+    const authName = document.getElementById('authName');
+    const authPass = document.getElementById('authPass');
+    const chatMessages = document.getElementById('chatMessages');
+    const userInput = document.getElementById('userInput');
+    const counter = document.getElementById('counter');
+
+    // Toggle between login page structure and creation page layout
+    function toggleAuthMode(toRegister) {
+        isRegisterMode = toRegister;
+        errorDisplay.style.display = 'none';
+        
+        if (isRegisterMode) {
+            panelTitle.innerText = "Create Account";
+            panelDesc.innerText = "Claim your exclusive universal nickname.";
+            mainAuthBtn.innerText = "Sign Up & Join";
+            togglePrompt.innerHTML = `Already have an account? <span onclick="toggleAuthMode(false)">Log In</span>`;
+        } else {
+            panelTitle.innerText = "Welcome to EchoVibe";
+            panelDesc.innerText = "Connect instantly with people across the planet.";
+            mainAuthBtn.innerText = "Log In";
+            togglePrompt.innerHTML = `New here? <span onclick="toggleAuthMode(true)">Create Account</span>`;
+        }
+    }
+
+    function handleAuthSubmit() {
+        errorDisplay.style.display = 'none';
+        const payload = { username: authName.value, password: authPass.value };
+
+        if(isRegisterMode) {
+            socket.emit('register', payload);
+        } else {
+            socket.emit('login', payload);
+        }
+    }
+
+    // Auth Responses
+    socket.on('auth-error', (err) => {
+        errorDisplay.innerText = err;
+        errorDisplay.style.display = 'block';
+    });
+
+    socket.on('auth-success', (data) => {
+        myCurrentIdentity = data.username;
+        
+        if(isRegisterMode) {
+            // Automatically switch mode and perform secondary login attempt
+            isRegisterMode = false;
+            socket.emit('login', { username: authName.value, password: authPass.value });
+        } else {
+            // Unveil primary app window
+            authScreen.style.display = 'none';
+            appScreen.style.display = 'flex';
+        }
+    });
+
+    // Chat Functionalities
+    socket.on('user-count', (count) => counter.innerText = count);
+    
+    socket.on('system-message', (msg) => {
+        const toast = document.createElement('div');
+        toast.classList.add('sys-toast');
+        toast.innerText = msg;
+        chatMessages.appendChild(toast);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    });
+
+    socket.on('chat-message', (data) => appendMsgRow(data.user, data.msg, 'others'));
+
+    function sendMessage() {
+        const msg = userInput.value.trim();
+        if (!msg) return;
+
+        appendMsgRow(myCurrentIdentity, msg, 'me');
+        socket.emit('chat-message', msg);
+        userInput.value = '';
+    }
+
+    function handleChatKeyPress(e) { if (e.key === 'Enter') sendMessage(); }
+
+    function appendMsgRow(user, msg, side) {
+        const wrapper = document.createElement('div');
+        wrapper.classList.add('msg-wrapper', side);
+        wrapper.innerHTML = `<div class="username">${user}</div><div class="message">${msg}</div>`;
+        chatMessages.appendChild(wrapper);
+        chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+</script>
+</body>
+</html>
