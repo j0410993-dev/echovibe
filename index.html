@@ -4,6 +4,12 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>EchoVibe | Welcome</title>
+    
+    <link rel="manifest" href="/manifest.json">
+    <meta name="theme-color" content="#a855f7">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
         body { background: #0f0f12; color: #e4e4e7; display: flex; justify-content: center; align-items: center; height: 100vh; padding: 10px; }
@@ -59,7 +65,6 @@
 </head>
 <body>
 
-<!-- SCREEN 1: Dynamic Gatekeeper System -->
 <div class="card-panel" id="authScreen">
     <div class="auth-box">
         <div class="auth-header">
@@ -86,7 +91,6 @@
     </div>
 </div>
 
-<!-- SCREEN 2: Live Global Messaging Panel -->
 <div class="card-panel chat-container" id="appScreen">
     <div class="chat-header">
         <div class="logo">🌌 EchoVibe</div>
@@ -158,11 +162,9 @@
         myCurrentIdentity = data.username;
         
         if(isRegisterMode) {
-            // Automatically switch mode and perform secondary login attempt
             isRegisterMode = false;
             socket.emit('login', { username: authName.value, password: authPass.value });
         } else {
-            // Unveil primary app window
             authScreen.style.display = 'none';
             appScreen.style.display = 'flex';
         }
@@ -198,6 +200,13 @@
         wrapper.innerHTML = `<div class="username">${user}</div><div class="message">${msg}</div>`;
         chatMessages.appendChild(wrapper);
         chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+
+    // Register Service Worker for PWA installation functionality
+    if ('serviceWorker' in navigator) {
+        navigator.serviceWorker.register('/sw.js')
+            .then(() => console.log("PWA Active"))
+            .catch(err => console.log("PWA Error", err));
     }
 </script>
 </body>
