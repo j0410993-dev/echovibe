@@ -11,15 +11,27 @@ const MAX_USERS = 15;
 let activeSessions = new Map(); // Track socket.id -> username
 let userDatabase = new Map();   // Persistent during runtime: username -> password
 
+// --- STATIC ROUTING FOR WEB & PWA ---
+
 app.get('/', (req, res) => {
     res.sendFile(path.join(__dirname, 'index.html'));
 });
 
+// Serve PWA configuration files to the browser
+app.get('/manifest.json', (req, res) => {
+    res.sendFile(path.join(__dirname, 'manifest.json'));
+});
+
+app.get('/sw.js', (req, res) => {
+    res.sendFile(path.join(__dirname, 'sw.js'));
+});
+
+
+// --- AUTHENTICATION & SOCKET REAL-TIME ENGINE ---
+
 io.on('connection', (socket) => {
 
-    // --- AUTHENTICATION HANDLERS ---
-    
-    // Register account
+    // Account Registration Handler
     socket.on('register', (data) => {
         const username = data.username.trim();
         const password = data.password.trim();
@@ -35,7 +47,7 @@ io.on('connection', (socket) => {
         socket.emit('auth-success', { message: 'Account created! Logging you in...', username });
     });
 
-    // Log In
+    // Account Login Handler
     socket.on('login', (data) => {
         const username = data.username.trim();
         const password = data.password.trim();
@@ -47,29 +59,29 @@ io.on('connection', (socket) => {
             return socket.emit('auth-error', 'Invalid username or password.');
         }
         
-        // Prevent double login with the same name
+        // Prevent simultaneous duplicate active connections
         if (Array.from(activeSessions.values()).includes(username)) {
             return socket.emit('auth-error', 'This account is already logged in elsewhere.');
         }
 
-        // Initialize active chat session
+        // Establish the active authenticated chat session
         activeSessions.set(socket.id, username);
         socket.emit('auth-success', { message: 'Successfully authenticated!', username });
         
-        // Notify others
+        // Update user count and announce arrival globally
         io.emit('user-count', activeSessions.size);
         socket.broadcast.emit('system-message', `${username} joined the vibe.`);
     });
 
-    // --- CHAT HANDLERS ---
-
+    // Chat Message Processing Pipeline
     socket.on('chat-message', (msgContent) => {
         const username = activeSessions.get(socket.id);
-        if (!username) return; // Drop messages from unauthenticated sockets
+        if (!username) return; // Ignore unauthenticated data packets
 
         socket.broadcast.emit('chat-message', { user: username, msg: msgContent });
     });
 
+    // Handle Client Disconnection
     socket.on('disconnect', () => {
         const username = activeSessions.get(socket.id);
         if (username) {
@@ -81,4 +93,5 @@ io.on('connection', (socket) => {
 });
 
 const PORT = process.env.PORT || 3000;
-server.listen(PORT, () => console.log(`EchoVibe running on port ${PORT}`));
+server.listen(PORT, () => console.log(`EchoVibe running live on port ${PORT}`));
+            
